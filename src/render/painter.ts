@@ -1,3 +1,4 @@
+import { drawImageEntity } from '../core/image';
 import type { Camera } from '../core/camera';
 import { markExtent } from '../core/document';
 import { annoSegments } from '../core/curves';
@@ -93,7 +94,8 @@ export class Painter {
       const color = penColor(e.style);
       const a = alpha * (e.style.pen === 'pencil' ? PENCIL_ALPHA : 1);
       const w = this.effectiveWidth(worldWidth(e));
-      if (e.kind === 'hatch') drawHatch(this.ctx, e, color, w, a);
+      if (e.kind === 'image') drawImageEntity(this.ctx, e, alpha);
+      else if (e.kind === 'hatch') drawHatch(this.ctx, e, color, w, a);
       else drawAnno(this.ctx, e, color, w, a);
       return;
     }

@@ -94,6 +94,8 @@ export function transformEntity<T extends Entity>(e: T, m: Affine, id: string = 
       const flip = det(m) < 0;
       return { ...e, id, c: applyAffine(m, e.c), start: mapAngle(m, e.start), sweep: flip ? -e.sweep : e.sweep };
     }
+    case 'image':
+      return { ...e, id, a: applyAffine(m, e.a), b: applyAffine(m, e.b), c: applyAffine(m, e.c) };
     case 'hatch': {
       const loops = e.loops.map((l) => {
         const out = new Array<number>(l.length);

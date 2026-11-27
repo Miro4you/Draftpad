@@ -170,6 +170,29 @@ export function gripsFor(app: App, e: Entity, style: GripStyle): Grip[] {
         },
       ];
     }
+    case 'image': {
+      // Corner knob scales the picture (aspect kept, top left corner stays)
+      const d = { x: e.b.x + e.c.x - e.a.x, y: e.b.y + e.c.y - e.a.y };
+      const diag = { x: d.x - e.a.x, y: d.y - e.a.y };
+      const l2 = diag.x * diag.x + diag.y * diag.y || 1;
+      return [
+        {
+          key: 'scale',
+          anchor: d,
+          offset: off(screenDir(e.a, d)),
+          kind: 'end',
+          free: true,
+          apply: (t) => {
+            const k = Math.max(0.02, ((t.x - e.a.x) * diag.x + (t.y - e.a.y) * diag.y) / l2);
+            return {
+              ...e,
+              b: { x: e.a.x + (e.b.x - e.a.x) * k, y: e.a.y + (e.b.y - e.a.y) * k },
+              c: { x: e.a.x + (e.c.x - e.a.x) * k, y: e.a.y + (e.c.y - e.a.y) * k },
+            };
+          },
+        },
+      ];
+    }
     default:
       return [];
   }

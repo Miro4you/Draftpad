@@ -139,7 +139,7 @@ const DEFAULT_SETTINGS: Settings = {
  */
 function mirrorable(e: Entity): boolean {
   if (e.kind === 'line' && e.axis) return false;
-  return e.kind !== 'dim' && e.kind !== 'datum' && e.kind !== 'gtol' && e.kind !== 'text' && e.kind !== 'sheet' && !isMech(e);
+  return e.kind !== 'image' && e.kind !== 'dim' && e.kind !== 'datum' && e.kind !== 'gtol' && e.kind !== 'text' && e.kind !== 'sheet' && !isMech(e);
 }
 
 interface Widget {

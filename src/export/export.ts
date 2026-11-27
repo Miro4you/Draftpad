@@ -1,3 +1,4 @@
+import { drawImageEntity } from '../core/image';
 import { Camera } from '../core/camera';
 import { entityBox } from '../core/document';
 import { boxExpand, boxUnion, emptyBox, isEmptyBox, type Box } from '../core/geom';
@@ -77,7 +78,8 @@ export function recordVector(entities: { e: Entity; alpha: number }[]): VectorRe
   for (const { e, alpha } of entities) {
     if (isAnnotation(e)) {
       const a = alpha * (e.style.pen === 'pencil' ? PENCIL_ALPHA : 1);
-      if (e.kind === 'hatch') drawHatch(ctx, e, penColor(e.style), worldWidth(e), a);
+      if (e.kind === 'image') drawImageEntity(ctx, e, alpha);
+      else if (e.kind === 'hatch') drawHatch(ctx, e, penColor(e.style), worldWidth(e), a);
       else drawAnno(ctx, e, penColor(e.style), worldWidth(e), a);
       continue;
     }

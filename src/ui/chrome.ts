@@ -281,6 +281,7 @@ export class Menu {
       newDrawing: () => void;
       open: () => void;
       download: () => void;
+      image?: () => void;
       exportFile: () => void;
       timelapse: () => void;
       sheet: () => void;
@@ -337,6 +338,7 @@ export class Menu {
             item('Datei öffnen …', actions.open, '⌘O'),
             item('Datei herunterladen', actions.download, '⌘S'),
             item('Exportieren (PDF, SVG, PNG, JPEG) …', actions.exportFile, '⇧⌘E'),
+            ...(actions.image ? [item('Bild einfügen …', actions.image)] : []),
             item('Blatt & Schriftfeld …', actions.sheet),
             ...switchItem,
           ]
@@ -347,6 +349,7 @@ export class Menu {
             item('Exportieren (PDF, SVG, PNG, JPEG) …', actions.exportFile, '⇧⌘E'),
             item('Zeitraffer-Video …', actions.timelapse),
             item('Online-Ablage …', actions.cloud),
+            ...(actions.image ? [item('Bild einfügen …', actions.image)] : []),
             item('Blatt & Schriftfeld …', actions.sheet),
             ...(actions.fem ? [h('div', { class: 'menu-sep' }), item('In Projekt-FEM nachweisen', actions.fem), item('Projekt-FEM-Adresse …', actions.femUrl ?? (() => {}))] : []),
           ];

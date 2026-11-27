@@ -205,6 +205,10 @@ export function keyPoints(e: Entity): Vec[] {
       return [e.a, e.b];
     case 'text':
       return [e.at];
+    case 'image': {
+      const d = { x: e.b.x + e.c.x - e.a.x, y: e.b.y + e.c.y - e.a.y };
+      return [e.a, e.b, d, e.c];
+    }
     case 'hatch':
     case 'sheet':
       return [];

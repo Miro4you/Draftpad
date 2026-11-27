@@ -233,7 +233,23 @@ export interface SheetEntity extends EntityBase {
   fields: TitleFields;
 }
 
+/**
+ * Raster image (photo, screenshot) as a JPEG data URL. It fills the parallelogram with the
+ * corners a (top left of the picture), b (top right) and c (bottom left), world mm – so moving,
+ * rotating, scaling and mirroring are plain point transforms. pw/ph: picture size in pixels.
+ */
+export interface ImageEntity extends EntityBase {
+  kind: 'image';
+  a: Vec;
+  b: Vec;
+  c: Vec;
+  src: string;
+  pw: number;
+  ph: number;
+}
+
 export type Entity =
+  | ImageEntity
   | LineEntity
   | StrokeEntity
   | CircleEntity
@@ -247,13 +263,13 @@ export type Entity =
   | MechEntity;
 
 /** Annotations don't take part in trimming, erasing or geometric snapping. */
-export type Annotation = HatchEntity | DimEntity | DatumEntity | GtolEntity | TextEntity | SheetEntity | MechEntity;
+export type Annotation = ImageEntity | HatchEntity | DimEntity | DatumEntity | GtolEntity | TextEntity | SheetEntity | MechEntity;
 
 /** Annotations drawn from a layout of lines, fills and texts (all but hatches). */
-export type LaidOut = Exclude<Annotation, HatchEntity>;
+export type LaidOut = Exclude<Annotation, HatchEntity | ImageEntity>;
 
 export function isAnnotation(e: Entity): e is Annotation {
-  return e.kind === 'hatch' || e.kind === 'dim' || e.kind === 'datum' || e.kind === 'gtol' || e.kind === 'text' || e.kind === 'sheet' || isMech(e);
+  return e.kind === 'image' || e.kind === 'hatch' || e.kind === 'dim' || e.kind === 'datum' || e.kind === 'gtol' || e.kind === 'text' || e.kind === 'sheet' || isMech(e);
 }
 
 /** Supports, forces, moments and line loads (free-body diagram symbols). */

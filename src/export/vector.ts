@@ -1,4 +1,5 @@
 import { textWidth } from '../core/annotations';
+import type { ImageEntity } from '../core/types';
 /**
  * A recording stand-in for the canvas 2D context (the subset the annotation and
  * path code uses). Drawing is collected as paths and texts in world mm and can
@@ -41,6 +42,19 @@ export type Item =
       angle: number;
       size: number;
       color: string;
+      alpha: number;
+      clip: number | null;
+    }
+  | {
+      kind: 'image';
+      /** Corners in output space: a top left, b top right, c bottom left of the picture. */
+      a: [number, number];
+      b: [number, number];
+      c: [number, number];
+      /** JPEG data URL and its size in pixels. */
+      src: string;
+      pw: number;
+      ph: number;
       alpha: number;
       clip: number | null;
     };
@@ -168,6 +182,21 @@ export class VectorRecorder {
 
   setLineDash(d: number[]): void {
     this.st.dash = [...d];
+  }
+
+  /** Raster picture (called by drawImageEntity instead of drawImage). */
+  recordImage(e: ImageEntity, alpha: number): void {
+    this.items.push({
+      kind: 'image',
+      a: this.tp(e.a.x, e.a.y),
+      b: this.tp(e.b.x, e.b.y),
+      c: this.tp(e.c.x, e.c.y),
+      src: e.src,
+      pw: e.pw,
+      ph: e.ph,
+      alpha: this.st.globalAlpha * alpha,
+      clip: this.st.clip,
+    });
   }
 
   save(): void {
@@ -425,6 +454,11 @@ export function toSvg(rec: VectorRecorder, page: Page, title = 'Skizze'): string
         if (s.alpha < 1) a.push(`stroke-opacity="${f(s.alpha)}"`);
       }
       out.push(`<path ${a.join(' ')}${clip}/>`);
+    } else if (it.kind === 'image') {
+      // Unit square → picture parallelogram
+      const m = [it.b[0] - it.a[0], it.b[1] - it.a[1], it.c[0] - it.a[0], it.c[1] - it.a[1], it.a[0], it.a[1]].map(f).join(' ');
+      const op = it.alpha < 1 ? ` opacity="${f(it.alpha)}"` : '';
+      out.push(`<image href="${it.src}" x="0" y="0" width="1" height="1" preserveAspectRatio="none" transform="matrix(${m})"${op}${clip}/>`);
     } else {
       const deg = (it.angle * 180) / Math.PI;
       const op = it.alpha < 1 ? ` fill-opacity="${f(it.alpha)}"` : '';
@@ -490,9 +524,27 @@ export function toPdf(rec: VectorRecorder, page: Page, title = 'Skizze'): Uint8A
     for (let i = id; i !== null; i = rec.clips[i].parent) chain.unshift(rec.clips[i]);
     return chain.map((cl) => `${pdfPath(cl.segs)}\n${cl.rule === 'evenodd' ? 'W*' : 'W'} n`);
   };
+  // Pictures: JPEG data embedded as DCTDecode XObjects (one per distinct picture)
+  const pics: { name: string; jpeg: string; pw: number; ph: number }[] = [];
+  const picName = new Map<string, string>();
   for (const it of rec.items) {
     c.push('q', ...clipOps(it.clip));
-    if (it.kind === 'path') {
+    if (it.kind === 'image') {
+      let name = picName.get(it.src);
+      if (!name) {
+        const b64 = it.src.slice(it.src.indexOf(',') + 1);
+        name = `Im${pics.length + 1}`;
+        pics.push({ name, jpeg: atob(b64), pw: it.pw, ph: it.ph });
+        picName.set(it.src, name);
+      }
+      // Image space: unit square, y up – (0,1) is the top left corner of the picture.
+      const [ax, ay] = it.a;
+      const ux = it.b[0] - ax;
+      const uy = it.b[1] - ay;
+      const vx = it.c[0] - ax;
+      const vy = it.c[1] - ay;
+      c.push(`${pdfNum(ux)} ${pdfNum(uy)} ${pdfNum(-vx)} ${pdfNum(-vy)} ${pdfNum(ax + vx)} ${pdfNum(ay + vy)} cm`, `/${name} Do`);
+    } else if (it.kind === 'path') {
       if (it.fill) {
         const [r, g, b] = onWhite(it.fill.color, it.fill.alpha);
         c.push(`${pdfNum(r)} ${pdfNum(g)} ${pdfNum(b)} rg`, pdfPath(it.segs), it.fill.rule === 'evenodd' ? 'f*' : 'f');
@@ -533,10 +585,11 @@ export function toPdf(rec: VectorRecorder, page: Page, title = 'Skizze'): Uint8A
   const objs = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pdfNum(W)} ${pdfNum(H)}] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>`,
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pdfNum(W)} ${pdfNum(H)}] /Resources << /Font << /F1 5 0 R >>${pics.length ? ` /XObject << ${pics.map((p, i) => `/${p.name} ${7 + i} 0 R`).join(' ')} >>` : ''} >> /Contents 4 0 R >>`,
     `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
     `<< /Title ${pdfString(title)} /Producer (Draftpad) >>`,
+    ...pics.map((p) => `<< /Type /XObject /Subtype /Image /Width ${p.pw} /Height ${p.ph} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpeg.length} >>\nstream\n${p.jpeg}\nendstream`),
   ];
   let pdf = '%PDF-1.4\n%\xe2\xe3\xcf\xd3\n';
   const offsets: number[] = [];
@@ -547,7 +600,7 @@ export function toPdf(rec: VectorRecorder, page: Page, title = 'Skizze'): Uint8A
   const xref = pdf.length;
   pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
   for (const off of offsets) pdf += `${String(off).padStart(10, '0')} 00000 n \n`;
-  pdf += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info ${objs.length} 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  pdf += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info 6 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   const bytes = new Uint8Array(pdf.length);
   for (let i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i) & 0xff;
   return bytes;

@@ -10,11 +10,13 @@ import {
   type Vec,
 } from './geom';
 import { insideAnnoText, layoutAnno, layoutSegments } from './annotations';
+import { imageSegments, insideImage } from './image';
 import { scaleGeneration } from './scale';
 import { isAnnotation, type Annotation, type ArcEntity, type Entity } from './types';
 
 /** Outline segments of an annotation (hatch loops, dimension lines, frames, text boxes). */
 export function annoSegments(e: Annotation): [Vec, Vec][] {
+  if (e.kind === 'image') return imageSegments(e);
   if (e.kind !== 'hatch') return layoutSegments(layoutAnno(e));
   const out: [Vec, Vec][] = [];
   for (const loop of e.loops) {
@@ -288,8 +290,9 @@ export function project(e: Entity, p: Vec): { s: number; point: Vec; d: number }
     }
     default: {
       if (e.kind === 'hatch' && insideHatch(e.loops, p)) return { s: 0, point: p, d: 0 };
+      if (e.kind === 'image' && insideImage(e, p)) return { s: 0, point: p, d: 0 };
       // Texts are hit anywhere on them, not just at their outline.
-      if (e.kind !== 'hatch' && isAnnotation(e) && insideAnnoText(e, p)) return { s: 0, point: p, d: 0 };
+      if (e.kind !== 'hatch' && e.kind !== 'image' && isAnnotation(e) && insideAnnoText(e, p)) return { s: 0, point: p, d: 0 };
       let best = { s: 0, point: p, d: Infinity };
       for (const [a, b] of annoSegments(e)) {
         const c = closestOnSegment(p, a, b);

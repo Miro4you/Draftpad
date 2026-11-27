@@ -86,6 +86,8 @@ function roundEntity(e: Entity): Entity {
       return { ...e, c: rv(e.c), r: round(e.r), start: Math.round(e.start * 1e7) / 1e7, sweep: Math.round(e.sweep * 1e7) / 1e7 };
     case 'hatch':
       return { ...e, loops: e.loops.map((l) => l.map(round)) };
+    case 'image':
+      return { ...e, a: rv(e.a), b: rv(e.b), c: rv(e.c) };
     case 'text':
     case 'sheet':
       return { ...e, at: rv(e.at) };
@@ -571,6 +573,8 @@ function validEntity(e: Entity | null | undefined): e is Entity {
       return isVec(e.c) && isNum(e.r) && e.r > 0;
     case 'arc':
       return isVec(e.c) && isNum(e.r) && e.r > 0 && isNum(e.start) && isNum(e.sweep) && e.sweep !== 0;
+    case 'image':
+      return isVec(e.a) && isVec(e.b) && isVec(e.c) && typeof e.src === 'string' && e.src.startsWith('data:image/') && isNum(e.pw) && isNum(e.ph);
     case 'hatch':
       return Array.isArray(e.loops) && e.loops.every((l) => Array.isArray(l) && l.length >= 6 && l.every(isNum));
     case 'dim':

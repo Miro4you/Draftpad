@@ -13,7 +13,8 @@ import { setCloudCurrent, cloudCurrent, saveCloudDrawing, loadCloudDrawing, load
 import { thumbnail, defaultName } from './ui/cloud-dialog';
 import { askText } from './ui/dialogs';
 import { LiveSession } from './storage/live';
-import type { DocFile } from './core/types';
+import type { DocFile, ImageEntity } from './core/types';
+import { loadImageFile, setImageLoadedHook } from './core/image';
 
 /** Options for running inside another app (e.g. MathPad) instead of on its own. */
 export interface EmbedOptions {
@@ -94,6 +95,47 @@ export function startShell(root: HTMLElement, embed?: EmbedOptions): App {
     } catch (err) {
       app.toast(`Öffnen fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
     }
+  });
+
+  // ---- pictures ---------------------------------------------------------------------
+
+  setImageLoadedHook(() => app.redrawAll());
+  const imageInput = h('input', { type: 'file', accept: 'image/*', style: 'display:none' });
+  imageInput.addEventListener('change', () => {
+    const file = imageInput.files?.[0];
+    imageInput.value = '';
+    if (file) void insertImage(file);
+  });
+
+  /** Picture into the drawing: half the visible width, centred (or at a drop point), behind the lines. */
+  async function insertImage(file: Blob, screen?: { x: number; y: number }): Promise<void> {
+    try {
+      const { src, pw, ph } = await loadImageFile(file);
+      const at = app.cam.toWorld(screen ?? { x: app.width / 2, y: app.height / 2 });
+      const left = app.cam.toWorld({ x: 0, y: app.height / 2 });
+      const right = app.cam.toWorld({ x: app.width, y: app.height / 2 });
+      const w = Math.max(10, Math.hypot(right.x - left.x, right.y - left.y) * 0.5);
+      const hh = (w * ph) / pw;
+      const a = { x: at.x - w / 2, y: at.y - hh / 2 };
+      let z = Infinity;
+      for (const e of app.doc.all()) z = Math.min(z, e.z);
+      const e = app.newEntity<ImageEntity>({ kind: 'image', a, b: { x: a.x + w, y: a.y }, c: { x: a.x, y: a.y + hh }, src, pw, ph }, 'I');
+      app.addDrawn({ ...e, z: Number.isFinite(z) ? z - 1 : e.z });
+      app.toast('Bild eingefügt – mit der Auswahl verschieben, drehen oder an den Griffen skalieren');
+    } catch (err) {
+      app.toast(`Bild einfügen fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  // Paste a picture from the clipboard (screenshot, copied image)
+  window.addEventListener('paste', (ev) => {
+    const t = ev.target as HTMLElement | null;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+    const item = [...(ev.clipboardData?.items ?? [])].find((i) => i.type.startsWith('image/'));
+    const file = item?.getAsFile();
+    if (!file) return;
+    ev.preventDefault();
+    void insertImage(file);
   });
 
   function open(): void {
@@ -181,6 +223,7 @@ export function startShell(root: HTMLElement, embed?: EmbedOptions): App {
       newDrawing: () => void newDrawing(),
       open,
       download,
+      image: () => imageInput.click(),
       exportFile: () => showExportDialog(app),
       timelapse: () => showTimelapseDialog(app),
       sheet: () => void editSheet(app),
@@ -196,7 +239,19 @@ export function startShell(root: HTMLElement, embed?: EmbedOptions): App {
   const selectionBar = new SelectionBar(app);
   const snapHint = h('div', { class: 'snap-hint', text: 'Fang pausiert' });
 
-  ui.append(viewBar.el, layers.el, menu.el, selectionBar.el, toast.el, snapHint, help, fileInput);
+  ui.append(viewBar.el, layers.el, menu.el, selectionBar.el, toast.el, snapHint, help, fileInput, imageInput);
+
+  // Drag & drop pictures onto the drawing
+  overlayCanvas.addEventListener('dragover', (ev) => {
+    if ([...(ev.dataTransfer?.items ?? [])].some((i) => i.type.startsWith('image/'))) ev.preventDefault();
+  });
+  overlayCanvas.addEventListener('drop', (ev) => {
+    const file = [...(ev.dataTransfer?.files ?? [])].find((f) => f.type.startsWith('image/'));
+    if (!file) return;
+    ev.preventDefault();
+    const r = overlayCanvas.getBoundingClientRect();
+    void insertImage(file, { x: ev.clientX - r.left, y: ev.clientY - r.top });
+  });
   palette.mount(ui);
   app.onUiChange(() => snapHint.classList.toggle('show', app.snapSuspended && app.settings.snap));
 
